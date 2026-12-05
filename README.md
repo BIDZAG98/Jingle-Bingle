@@ -58,20 +58,14 @@ PBKDF2 uses SHA-256 with 600,000 iterations and a unique 16-byte salt. The integ
 ## Cloudflare deployment
 
 1. The Cloudflare D1 database `jingle-bingle` is configured in `wrangler.jsonc` with the supplied database ID. If you replace the database, update that ID there.
-2. Apply the migration remotely:
-
-   ```sh
-   npx wrangler d1 migrations apply jingle-bingle --remote
-   ```
-
-3. Configure the host credentials as Worker secrets. Use a unique password that is not used for a personal account:
+2. Configure the host credentials as Worker secrets. Use a unique password that is not used for a personal account:
 
    ```sh
    npx wrangler secret put ADMIN_USERNAME
    npx wrangler secret put ADMIN_PASSWORD
    ```
 
-4. Build and deploy the app:
+3. Build and deploy the app:
 
    ```sh
    npm run deploy
@@ -81,7 +75,7 @@ The Worker serves both the built frontend and the `/api/*` routes. Cloudflare as
 
 ## GitHub and Cloudflare Workers Builds
 
-Push this repository to GitHub, then create a Workers Builds project in the Cloudflare dashboard and connect the repository. Set the build command to `npm run build` and the deploy command to `npx wrangler deploy`. Configure the D1 database binding from `wrangler.jsonc` and set `ADMIN_USERNAME` and `ADMIN_PASSWORD` as Worker secrets in Cloudflare. Apply D1 migrations as a release step before serving the app.
+The Cloudflare Workers Builds project is connected to this repository's `main` branch. Its build command is `npm run build`; its deploy command applies remote D1 migrations and then runs `npx wrangler deploy`. The D1 binding is declared in `wrangler.jsonc`. Configure `ADMIN_USERNAME` and `ADMIN_PASSWORD` as Worker secrets before hosting an exchange.
 
 ## API overview
 
