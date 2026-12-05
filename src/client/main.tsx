@@ -60,11 +60,11 @@ function Entry({ onAuthenticated }: { onAuthenticated: () => void }) {
       <Brand />
       <div className="entry-card">
         <p className="eyebrow">WELCOME TO THE EXCHANGE</p>
-        <h2>{mode === "register" ? "Join the festivities" : "Welcome back"}</h2>
-        <p className="muted">{mode === "register" ? "Add your name to this year's Christmas hat." : "Your name is already in the hat."}</p>
-        <div className="mode-switch" role="tablist" aria-label="Choose an account action">
-          <button type="button" className={mode === "register" ? "selected" : ""} onClick={() => { setMode("register"); setError(""); }}>Create account</button>
-          <button type="button" className={mode === "login" ? "selected" : ""} onClick={() => { setMode("login"); setError(""); }}>Log in</button>
+        <h2>{mode === "register" ? "First time here?" : "Welcome back!"}</h2>
+        <p className="muted">{mode === "register" ? "Create your account to join this Secret Santa exchange." : "Log in with the name and password you used to join."}</p>
+        <div className="mode-switch mode-switch-prominent" role="group" aria-label="Choose an account action">
+          <button type="button" aria-pressed={mode === "register"} className={mode === "register" ? "selected" : ""} onClick={() => { setMode("register"); setError(""); }}><span>NEW TO THE EXCHANGE?</span><strong>Create account</strong><small>Join the Christmas hat</small></button>
+          <button type="button" aria-pressed={mode === "login"} className={mode === "login" ? "selected" : ""} onClick={() => { setMode("login"); setError(""); }}><span>ALREADY JOINED?</span><strong>Log in</strong><small>Return to your exchange</small></button>
         </div>
         <form onSubmit={submit} className="form-stack">
           <div className="name-fields">
@@ -74,7 +74,7 @@ function Entry({ onAuthenticated }: { onAuthenticated: () => void }) {
           <label>Password<div className="password-field"><input type={visible ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={mode === "register" ? 4 : 1} maxLength={128} required /><button type="button" onClick={() => setVisible(!visible)} aria-label={visible ? "Hide password" : "Show password"}>{visible ? "Hide" : "Show"}</button></div></label>
           {mode === "register" && <p className="field-note">Use a temporary password, not one you use for your personal accounts. Minimum 4 characters.</p>}
           {error && <p className="alert" role="alert">{error}</p>}
-          <button className="button primary full" disabled={busy}>{busy ? "One moment…" : mode === "register" ? "Join the Christmas hat" : "Enter the exchange"}<span>↗</span></button>
+          <button className="button primary full" disabled={busy}>{busy ? "One moment…" : mode === "register" ? "Create account & join" : "Log in to the exchange"}<span>↗</span></button>
         </form>
         <p className="privacy-note"><span>✧</span> Your assignment stays private, just for you.</p>
       </div>
