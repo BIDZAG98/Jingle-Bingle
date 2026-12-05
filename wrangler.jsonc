@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "jingle-bingle",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-04",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "jingle-bingle", "database_id": "b2aaaf0d-8c19-4c6c-9799-7fcb9eb92111", "migrations_dir": "migrations" }]
+}
