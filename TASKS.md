@@ -23,7 +23,7 @@
 
 ## Friend-ready launch
 
-- [ ] Commit and push the verified changes to `origin/main`; automatic review rejected the push because the destination/branch needs explicit approval.
+- [x] Commit and push the verified changes to `origin/main` (commit `0c1268a`).
 - [ ] Confirm Cloudflare account, D1 database, and deployment configuration; Wrangler currently has no authenticated account in this workspace.
 - [ ] Configure host credentials without committing secrets.
 - [ ] Deploy the public app and verify its shareable URL and core flows.
