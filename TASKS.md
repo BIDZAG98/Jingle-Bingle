@@ -33,3 +33,13 @@
 - [x] Configure the password-hashing pepper as a Worker secret.
 - [x] Deploy the public app and verify its shareable URL and core flows: <https://jingle-bingle.sakochadoian.workers.dev>
 - [x] Provide the host link, participant link, temporary host credentials, and a concise friend test script in the completion message.
+
+## Visual and mobile redesign
+
+- [x] Simplify the participant and host copy so each screen explains one clear next step.
+- [x] Replace the holiday clip-art look with a calmer editorial layout and stronger type hierarchy.
+- [x] Add optimized, self-hosted original holiday photography for the landing and exchange screens.
+- [x] Rebuild the registration, waiting room, reveal, wishlist, and host dashboard for phone and desktop layouts.
+- [x] Typecheck and lint; build the client bundle, pass Wrangler's deployment dry run, and deploy the redesign.
+- [x] Verify the live HTML, styles, script, images, and event status API over HTTP.
+- [ ] Visually inspect desktop and mobile layouts in a browser; browser access is unavailable in this session.
