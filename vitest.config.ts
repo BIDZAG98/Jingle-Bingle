@@ -9,6 +9,7 @@ export default defineConfig({
       bindings: {
         ADMIN_USERNAME: "test-host",
         ADMIN_PASSWORD: "test-host-password",
+        AUTH_PEPPER: "test-only-auth-pepper",
         TEST_MIGRATIONS: await readD1Migrations(resolve(process.cwd(), "migrations")),
       },
     },

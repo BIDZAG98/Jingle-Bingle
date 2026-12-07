@@ -7,6 +7,7 @@ interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   ADMIN_USERNAME: string;
   ADMIN_PASSWORD: string;
+  AUTH_PEPPER: string;
 }
 
 type SessionRow = { id: string; participant_id?: string };
@@ -16,7 +17,8 @@ const PARTICIPANT_COOKIE = "jb_session";
 const ADMIN_COOKIE = "jb_admin";
 const CSRF_COOKIE = "jb_csrf";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
-const PASSWORD_ITERATIONS = 600_000;
+// Cloudflare Workers rejects PBKDF2 iteration counts above 100,000.
+const PASSWORD_ITERATIONS = 100_000;
 const encoder = new TextEncoder();
 
 function jsonError(message: string, status: 400 | 401 | 403 | 404 | 409 | 429 | 500) {
@@ -55,8 +57,10 @@ function fromBase64(value: string): Uint8Array {
   return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
 }
 
-async function passwordHash(password: string, salt: Uint8Array): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+async function passwordHash(password: string, salt: Uint8Array, pepper: string): Promise<string> {
+  const pepperKey = await crypto.subtle.importKey("raw", encoder.encode(pepper), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const pepperedPassword = await crypto.subtle.sign("HMAC", pepperKey, encoder.encode(password));
+  const key = await crypto.subtle.importKey("raw", pepperedPassword, "PBKDF2", false, ["deriveBits"]);
   const derived = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: PASSWORD_ITERATIONS }, key, 256);
   return toBase64(new Uint8Array(derived));
 }
@@ -156,6 +160,7 @@ const adminSchema = z.object({ username: z.string().min(1).max(120), password: z
 const wishlistSchema = z.object({ wishlist: z.string().max(1200) });
 
 app.post("/api/auth/register", async (c) => {
+  if (!c.env.AUTH_PEPPER) return jsonError("Account sign-in is not configured.", 500);
   let body: z.infer<typeof credentialsSchema>;
   try { body = credentialsSchema.parse(await c.req.json()); } catch { return jsonError("Enter your name and a password between 8 and 128 characters.", 400); }
   const name = normalizeName(body.firstName, body.lastName);
@@ -164,7 +169,7 @@ app.post("/api/auth/register", async (c) => {
   if (!event?.registration_open || event.draw_completed) return jsonError("Registration is closed.", 403);
   if (await recordAttempt(c.env.DB, c.req.raw, name.normalized)) return jsonError("Too many attempts. Please wait 15 minutes and try again.", 429);
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const hash = await passwordHash(body.password, salt);
+  const hash = await passwordHash(body.password, salt, c.env.AUTH_PEPPER);
   const participantId = randomToken(16);
   try {
     const inserted = await c.env.DB.prepare("INSERT INTO participants (id, first_name, last_name, normalized_name, password_hash, password_salt, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM event_settings WHERE id = 1 AND registration_open = 1 AND draw_completed = 0 AND draw_claim IS NULL)")
@@ -180,6 +185,7 @@ app.post("/api/auth/register", async (c) => {
 });
 
 app.post("/api/auth/login", async (c) => {
+  if (!c.env.AUTH_PEPPER) return jsonError("Account sign-in is not configured.", 500);
   let body: z.infer<typeof loginSchema>;
   try { body = loginSchema.parse(await c.req.json()); } catch { return jsonError("Enter your name and password.", 400); }
   const name = normalizeName(body.firstName, body.lastName);
@@ -188,7 +194,7 @@ app.post("/api/auth/login", async (c) => {
   const user = await c.env.DB.prepare("SELECT id, first_name, last_name, password_hash, password_salt FROM participants WHERE normalized_name = ?")
     .bind(name.normalized).first<{ id: string; first_name: string; last_name: string; password_hash: string; password_salt: string }>();
   const salt = user ? fromBase64(user.password_salt) : new Uint8Array(16);
-  const actualHash = await passwordHash(body.password, salt);
+  const actualHash = await passwordHash(body.password, salt, c.env.AUTH_PEPPER);
   if (!user || !(await sameSecret(actualHash, user.password_hash))) return jsonError("Invalid name or password.", 401);
   const session = await issueSession(c.env.DB, user.id, c.req.raw);
   c.header("Set-Cookie", session.setCookie);

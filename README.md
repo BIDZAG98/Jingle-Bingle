@@ -53,7 +53,7 @@ npm run build
 
 The tests run in Cloudflare's local Workers runtime with a simulated D1 database and apply the checked-in migrations. They cover normalized duplicate registration, invalid registration, login success and failure, registration closure, expired sessions, admin authorization, a concurrent one-time draw, assignment privacy and persistence, and derangement edge cases.
 
-PBKDF2 uses SHA-256 with 600,000 iterations and a unique 16-byte salt. The integration suite times registration in Cloudflare's local `workerd` runtime as a smoke check. Measure it again against the target Workers plan and expected login volume before opening the exchange; local tests cannot benchmark a deployed account's CPU and request limits.
+Passwords are HMAC-peppered with a Worker secret, then hashed with PBKDF2-SHA-256 at 100,000 iterations and a unique 16-byte salt. Cloudflare Workers currently rejects PBKDF2 counts above 100,000. The separate pepper means a D1-only leak is insufficient for offline password guessing. Use unique temporary participant passwords and configure `AUTH_PEPPER` as a Worker secret.
 
 ## Cloudflare deployment
 
@@ -63,6 +63,7 @@ PBKDF2 uses SHA-256 with 600,000 iterations and a unique 16-byte salt. The integ
    ```sh
    npx wrangler secret put ADMIN_USERNAME
    npx wrangler secret put ADMIN_PASSWORD
+   npx wrangler secret put AUTH_PEPPER
    ```
 
 3. Apply the database migrations to the production database, then build and deploy the app:
@@ -76,7 +77,7 @@ The Worker serves both the built frontend and the `/api/*` routes. Cloudflare as
 
 ## GitHub and Cloudflare Workers Builds
 
-The Cloudflare Workers Builds project is connected to this repository's `main` branch. Its build command is `npm run build`; its deploy command applies remote D1 migrations and then runs `npx wrangler deploy`. The D1 binding is declared in `wrangler.jsonc`. Configure `ADMIN_USERNAME` and `ADMIN_PASSWORD` as Worker secrets before hosting an exchange.
+The Cloudflare Workers Builds project is connected to this repository's `main` branch. Its build command is `npm run build`; its deploy command applies remote D1 migrations and then runs `npx wrangler deploy`. The D1 binding is declared in `wrangler.jsonc`. Configure `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and `AUTH_PEPPER` as Worker secrets before hosting an exchange.
 
 ## Hosting a friend exchange
 

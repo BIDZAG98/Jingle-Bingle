@@ -21,6 +21,7 @@
 - [x] Build the browser bundle with esbuild plus Tailwind/PostCSS and pass Wrangler's deployment dry run.
 - [x] Exercise the real Worker and local D1 through registration, wishlist editing, host dashboard, draw, reveal privacy, and closed registration.
 - [x] Verify the live homepage/assets and host login/dashboard/logout without creating production participants.
+- [x] Fix the Cloudflare PBKDF2 iteration-limit failure; verify live registration and subsequent login, then remove the isolated test account.
 - [x] Run typecheck and lint.
 - [ ] Visually inspect the app in a browser; browser access is unavailable in this session.
 
@@ -29,5 +30,6 @@
 - [x] Commit and push the verified changes to `origin/main` (commit `0c1268a`).
 - [x] Confirm Cloudflare account, D1 database, and production schema.
 - [x] Configure host credentials as Worker secrets without committing them.
+- [x] Configure the password-hashing pepper as a Worker secret.
 - [x] Deploy the public app and verify its shareable URL and core flows: <https://jingle-bingle.sakochadoian.workers.dev>
 - [x] Provide the host link, participant link, temporary host credentials, and a concise friend test script in the completion message.

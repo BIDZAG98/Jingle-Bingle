@@ -3,7 +3,7 @@ import worker from "../src/worker";
 import { env } from "cloudflare:workers";
 import { createDraw } from "../src/worker/draw";
 
-const runtime = env as unknown as { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> }; ADMIN_USERNAME: string; ADMIN_PASSWORD: string };
+const runtime = env as unknown as { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> }; ADMIN_USERNAME: string; ADMIN_PASSWORD: string; AUTH_PEPPER: string };
 const origin = "https://jingle-bingle.test";
 let csrfCookie = "";
 let csrfToken = "";
@@ -53,7 +53,7 @@ describe.sequential("Jingle Bingle API", () => {
     const hashStart = performance.now();
     const registered = await api("/api/auth/register", "POST", { firstName: "  Jane  ", lastName: "Smith", password: "snowfall7" });
     const registrationMs = performance.now() - hashStart;
-    console.info(`PBKDF2 registration (local workerd, 600,000 iterations): ${registrationMs.toFixed(1)} ms`);
+    console.info(`PBKDF2 registration (local workerd, 100,000 iterations plus pepper): ${registrationMs.toFixed(1)} ms`);
     expect(registrationMs).toBeLessThan(5_000);
     expect(registered.status).toBe(201);
     const session = registered.headers.get("set-cookie")?.split(";")[0] ?? "";
