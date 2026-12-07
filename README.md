@@ -88,6 +88,13 @@ The Cloudflare Workers Builds project is connected to this repository's `main` b
 
 The same deployment serves the participant link and `/admin` host page. Do not send the host credentials to the group.
 
+## Live friend test deployment
+
+- Participant link: <https://jingle-bingle.sakochadoian.workers.dev>
+- Host sign-in: <https://jingle-bingle.sakochadoian.workers.dev/admin>
+
+The current test exchange is open and has no participant accounts yet. Host credentials are stored as Cloudflare Worker secrets and must not be added to this repository.
+
 ## API overview
 
 | Method | Endpoint | Purpose |
