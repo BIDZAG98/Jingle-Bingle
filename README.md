@@ -1,8 +1,6 @@
 # Jingle Bingle
 
-Jingle Bingle is a private Secret Santa exchange for friends, family, or a small group. Participants join with their name and a temporary password, wait for the host to make the draw, then privately reveal their assigned person.
-
-This is a gift exchange app. It does not include wishlists, shopping, or gift recommendations.
+Jingle Bingle is a Secret Santa exchange for friends, family, or a small group. Share the public link, let each person create an account with their name and a temporary password, and draw names when everyone has joined. No email address or email verification is required. Each participant can add an optional private wishlist.
 
 ## Features
 
@@ -11,6 +9,8 @@ This is a gift exchange app. It does not include wishlists, shopping, or gift re
 - A separate host dashboard for participant management and registration controls.
 - A cryptographically randomized, one-time draw with no self assignments.
 - Private assignment reveal, saved to D1 so the same person is shown on later visits.
+- An optional participant wishlist, visible only to its owner and their assigned giver after reveal.
+- A €20 gift limit shown before registration and in the waiting room and reveal.
 - HttpOnly sessions, salted PBKDF2 password hashes, CSRF tokens, login throttling, and server-side authorization.
 - A responsive React experience served with the API from one Cloudflare Worker.
 
@@ -40,7 +40,7 @@ npm run dev
 
 Open the URL printed by Wrangler, usually `http://localhost:8787`. The `dev` script builds the React app before starting Wrangler; rebuild after frontend changes. For Vite hot reload, run `npm run dev:client` in another terminal and keep the Worker running with `npm run dev:worker`.
 
-The D1 database ID in `wrangler.jsonc` is a local placeholder. Create a D1 database for production and replace it with the ID Wrangler returns.
+The D1 database binding is configured in `wrangler.jsonc`. For a new environment, create a D1 database and replace the database ID with the ID Wrangler returns. Apply migrations locally before development, and remotely before the first deployment if Workers Builds is not applying them for you.
 
 ## Tests and checks
 
@@ -65,9 +65,10 @@ PBKDF2 uses SHA-256 with 600,000 iterations and a unique 16-byte salt. The integ
    npx wrangler secret put ADMIN_PASSWORD
    ```
 
-3. Build and deploy the app:
+3. Apply the database migrations to the production database, then build and deploy the app:
 
    ```sh
+   npx wrangler d1 migrations apply jingle-bingle --remote
    npm run deploy
    ```
 
@@ -76,6 +77,16 @@ The Worker serves both the built frontend and the `/api/*` routes. Cloudflare as
 ## GitHub and Cloudflare Workers Builds
 
 The Cloudflare Workers Builds project is connected to this repository's `main` branch. Its build command is `npm run build`; its deploy command applies remote D1 migrations and then runs `npx wrangler deploy`. The D1 binding is declared in `wrangler.jsonc`. Configure `ADMIN_USERNAME` and `ADMIN_PASSWORD` as Worker secrets before hosting an exchange.
+
+## Hosting a friend exchange
+
+1. Open the public Workers URL and share it with the group.
+2. Ask every participant to create an account with their first and last name and a temporary password of at least 8 characters. No email address or verification is needed. There is no password reset, so each person should save the temporary password they choose.
+3. Participants can add or change a wishlist in their signed-in exchange page. It is optional and is only shared with their assigned giver after the giver opens the reveal.
+4. Visit `/admin`, sign in with the host credentials, check the participant list, and choose **Draw the names** when the group is ready. This closes registration and cannot be undone.
+5. Participants return to the same public link and open their assignment. Each person sees only their own recipient and that recipient's optional wishlist.
+
+The same deployment serves the participant link and `/admin` host page. Do not send the host credentials to the group.
 
 ## API overview
 
@@ -89,6 +100,8 @@ The Cloudflare Workers Builds project is connected to this repository's `main` b
 | `GET` | `/api/participants/public` | Read first names for the waiting room |
 | `GET` | `/api/assignments/me` | Read only the current participant's reveal state |
 | `POST` | `/api/assignments/reveal` | Reveal and persist the current participant's assignment |
+| `GET` | `/api/wishlist/me` | Read the current participant's wishlist |
+| `PUT` | `/api/wishlist/me` | Save or clear the current participant's wishlist |
 | `POST` | `/api/admin/login` | Start a host session |
 | `POST` | `/api/admin/logout` | End the host session |
 | `GET` | `/api/admin/dashboard` | Read host dashboard and participant list |

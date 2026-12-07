@@ -51,7 +51,7 @@ describe.sequential("Jingle Bingle API", () => {
     const invalid = await api("/api/auth/register", "POST", { firstName: "Jamie", lastName: "Snow", password: "123" });
     expect(invalid.status).toBe(400);
     const hashStart = performance.now();
-    const registered = await api("/api/auth/register", "POST", { firstName: "  Jane  ", lastName: "Smith", password: "snow" });
+    const registered = await api("/api/auth/register", "POST", { firstName: "  Jane  ", lastName: "Smith", password: "snowfall7" });
     const registrationMs = performance.now() - hashStart;
     console.info(`PBKDF2 registration (local workerd, 600,000 iterations): ${registrationMs.toFixed(1)} ms`);
     expect(registrationMs).toBeLessThan(5_000);
@@ -60,9 +60,9 @@ describe.sequential("Jingle Bingle API", () => {
     const participant = await registered.json() as { participant: { firstName: string; lastName: string } };
     expect(participant.participant).toMatchObject({ firstName: "Jane", lastName: "Smith" });
 
-    const duplicate = await api("/api/auth/register", "POST", { firstName: "jane", lastName: " smith ", password: "other" });
+    const duplicate = await api("/api/auth/register", "POST", { firstName: "jane", lastName: " smith ", password: "otherpass" });
     expect(duplicate.status).toBe(409);
-    const login = await api("/api/auth/login", "POST", { firstName: "JANE", lastName: "SMITH", password: "snow" });
+    const login = await api("/api/auth/login", "POST", { firstName: "JANE", lastName: "SMITH", password: "snowfall7" });
     expect(login.status).toBe(200);
     expect(login.headers.get("set-cookie")).toContain("jb_session=");
     const wrongPassword = await api("/api/auth/login", "POST", { firstName: "Jane", lastName: "Smith", password: "wrong" });
@@ -76,7 +76,7 @@ describe.sequential("Jingle Bingle API", () => {
 
   it("blocks account creation after registration closes", async () => {
     await runtime.DB.prepare("UPDATE event_settings SET registration_open = 0 WHERE id = 1").run();
-    const response = await api("/api/auth/register", "POST", { firstName: "Ari", lastName: "North", password: "snow" });
+    const response = await api("/api/auth/register", "POST", { firstName: "Ari", lastName: "North", password: "snowfall7" });
     expect(response.status).toBe(403);
     expect((await runtime.DB.prepare("SELECT COUNT(*) AS count FROM participants").first<{ count: number }>())?.count).toBe(0);
   });
@@ -110,18 +110,38 @@ describe.sequential("Jingle Bingle API", () => {
     expect(new Set(rows.results.map((row) => row.receiver_id))).toEqual(new Set(["a", "b", "c"]));
     expect(rows.results.every((row) => row.giver_id !== row.receiver_id)).toBe(true);
 
+    await runtime.DB.prepare("UPDATE participants SET wishlist = 'A cozy book and tea' WHERE id = 'a'").run();
+    await runtime.DB.prepare("UPDATE participants SET wishlist = 'Warm socks' WHERE id = 'b'").run();
+    await runtime.DB.prepare("UPDATE participants SET wishlist = NULL WHERE id = 'c'").run();
+
     const giver = rows.results[0]; const participantCookie = await sessionCookie(giver.giver_id);
     const privateBeforeReveal = await api("/api/assignments/me", "GET", undefined, [participantCookie]);
     expect(await privateBeforeReveal.json()).toEqual({ assigned: true, revealed: false });
+    const ownWishlist = await api("/api/wishlist/me", "GET", undefined, [participantCookie]);
+    expect(await ownWishlist.json()).toEqual({ wishlist: giver.giver_id === "a" ? "A cozy book and tea" : giver.giver_id === "b" ? "Warm socks" : "" });
+    const updatedWishlist = await api("/api/wishlist/me", "PUT", { wishlist: " A new idea " }, [participantCookie]);
+    expect(await updatedWishlist.json()).toEqual({ wishlist: "A new idea" });
+    expect((await api("/api/wishlist/me")).status).toBe(401);
     const revealedResponse = await api("/api/assignments/reveal", "POST", {}, [participantCookie]);
-    const revealed = await revealedResponse.json() as { receiver: unknown };
-    expect(revealed).toMatchObject({ receiver: { firstName: expect.any(String), lastName: expect.any(String) } });
+    const revealed = await revealedResponse.json() as { receiver: { firstName: string; lastName: string; wishlist: string | null } };
+    const receiverId = rows.results.find((row) => row.giver_id === giver.giver_id)?.receiver_id;
+    const wishlistById: Record<string, string | null> = { a: "A cozy book and tea", b: "Warm socks", c: null };
+    expect(revealed).toMatchObject({ receiver: { firstName: expect.any(String), lastName: expect.any(String), wishlist: wishlistById[receiverId ?? ""] } });
     const sameAssignment = await api("/api/assignments/me", "GET", undefined, [participantCookie]);
     expect((await sameAssignment.json() as { receiver: unknown }).receiver).toEqual(revealed.receiver);
 
     const publicResponse = await api("/api/participants/public");
     expect(await publicResponse.json()).toEqual({ participants: ["Alex", "Blair", "Casey"] });
     expect((await api("/api/admin/participants", "GET", undefined, [participantCookie])).status).toBe(401);
+  });
+
+  it("limits wishlists to 1,200 characters", async () => {
+    await addParticipant("wishlist-owner", "Will", "List");
+    const participantCookie = await sessionCookie("wishlist-owner");
+    const response = await api("/api/wishlist/me", "PUT", { wishlist: "x".repeat(1201) }, [participantCookie]);
+    expect(response.status).toBe(400);
+    expect((await api("/api/wishlist/me", "PUT", { wishlist: " " }, [participantCookie])).status).toBe(200);
+    expect((await api("/api/wishlist/me", "GET", undefined, [participantCookie])).status).toBe(200);
   });
 
   it("rolls back a draw if any assignment insert fails", async () => {

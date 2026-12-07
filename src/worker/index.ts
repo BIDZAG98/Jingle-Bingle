@@ -150,13 +150,14 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 
-const credentialsSchema = z.object({ firstName: z.string().min(1).max(80), lastName: z.string().min(1).max(80), password: z.string().min(4).max(128) });
+const credentialsSchema = z.object({ firstName: z.string().min(1).max(80), lastName: z.string().min(1).max(80), password: z.string().min(8).max(128) });
 const loginSchema = z.object({ firstName: z.string().min(1).max(80), lastName: z.string().min(1).max(80), password: z.string().min(1).max(128) });
 const adminSchema = z.object({ username: z.string().min(1).max(120), password: z.string().min(1).max(256) });
+const wishlistSchema = z.object({ wishlist: z.string().max(1200) });
 
 app.post("/api/auth/register", async (c) => {
   let body: z.infer<typeof credentialsSchema>;
-  try { body = credentialsSchema.parse(await c.req.json()); } catch { return jsonError("Enter your name and a password between 4 and 128 characters.", 400); }
+  try { body = credentialsSchema.parse(await c.req.json()); } catch { return jsonError("Enter your name and a password between 8 and 128 characters.", 400); }
   const name = normalizeName(body.firstName, body.lastName);
   if (!validName(name.first) || !validName(name.last)) return jsonError("Please enter a valid first and last name.", 400);
   const event = await c.env.DB.prepare("SELECT registration_open, draw_completed FROM event_settings WHERE id = 1").first<{ registration_open: number; draw_completed: number }>();
@@ -224,11 +225,28 @@ app.get("/api/participants/public", async (c) => {
 app.get("/api/assignments/me", async (c) => {
   const user = c.get("participant");
   if (!user?.participant_id) return jsonError("Please log in to continue.", 401);
-  const row = await c.env.DB.prepare("SELECT a.revealed_at, p.first_name, p.last_name FROM assignments a JOIN participants p ON p.id = a.receiver_id WHERE a.giver_id = ?")
-    .bind(user.participant_id).first<{ revealed_at: number | null; first_name: string; last_name: string }>();
+  const row = await c.env.DB.prepare("SELECT a.revealed_at, p.first_name, p.last_name, p.wishlist FROM assignments a JOIN participants p ON p.id = a.receiver_id WHERE a.giver_id = ?")
+    .bind(user.participant_id).first<{ revealed_at: number | null; first_name: string; last_name: string; wishlist: string | null }>();
   if (!row) return c.json({ assigned: false });
   if (!row.revealed_at) return c.json({ assigned: true, revealed: false });
-  return c.json({ assigned: true, revealed: true, receiver: { firstName: row.first_name, lastName: row.last_name } });
+  return c.json({ assigned: true, revealed: true, receiver: { firstName: row.first_name, lastName: row.last_name, wishlist: row.wishlist } });
+});
+
+app.get("/api/wishlist/me", async (c) => {
+  const user = c.get("participant");
+  if (!user?.participant_id) return jsonError("Please log in to continue.", 401);
+  const row = await c.env.DB.prepare("SELECT wishlist FROM participants WHERE id = ?").bind(user.participant_id).first<{ wishlist: string | null }>();
+  return c.json({ wishlist: row?.wishlist ?? "" });
+});
+
+app.put("/api/wishlist/me", async (c) => {
+  const user = c.get("participant");
+  if (!user?.participant_id) return jsonError("Please log in to continue.", 401);
+  let body: z.infer<typeof wishlistSchema>;
+  try { body = wishlistSchema.parse(await c.req.json()); } catch { return jsonError("Your wishlist must be 1,200 characters or fewer.", 400); }
+  const wishlist = body.wishlist.trim() || null;
+  await c.env.DB.prepare("UPDATE participants SET wishlist = ? WHERE id = ?").bind(wishlist, user.participant_id).run();
+  return c.json({ wishlist: wishlist ?? "" });
 });
 
 app.post("/api/assignments/reveal", async (c) => {
@@ -236,10 +254,10 @@ app.post("/api/assignments/reveal", async (c) => {
   if (!user?.participant_id) return jsonError("Please log in to continue.", 401);
   const now = Date.now();
   await c.env.DB.prepare("UPDATE assignments SET revealed_at = COALESCE(revealed_at, ?) WHERE giver_id = ?").bind(now, user.participant_id).run();
-  const row = await c.env.DB.prepare("SELECT p.first_name, p.last_name FROM assignments a JOIN participants p ON p.id = a.receiver_id WHERE a.giver_id = ?")
-    .bind(user.participant_id).first<{ first_name: string; last_name: string }>();
+  const row = await c.env.DB.prepare("SELECT p.first_name, p.last_name, p.wishlist FROM assignments a JOIN participants p ON p.id = a.receiver_id WHERE a.giver_id = ?")
+    .bind(user.participant_id).first<{ first_name: string; last_name: string; wishlist: string | null }>();
   if (!row) return jsonError("The draw has not been completed yet.", 409);
-  return c.json({ receiver: { firstName: row.first_name, lastName: row.last_name } });
+  return c.json({ receiver: { firstName: row.first_name, lastName: row.last_name, wishlist: row.wishlist } });
 });
 
 app.post("/api/admin/login", async (c) => {

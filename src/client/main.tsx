@@ -7,7 +7,7 @@ import "./holiday.css";
 type EventStatus = { registrationOpen: boolean; drawCompleted: boolean; participantCount: number; authenticated: boolean; revealed: boolean };
 type Participant = { id: string; firstName: string; lastName: string };
 type Dashboard = { registrationOpen: boolean; drawCompleted: boolean; drawCompletedAt: number | null; participantCount: number; participants: Array<Participant & { registeredAt: number }> };
-type Assignment = { assigned: boolean; revealed?: boolean; receiver?: { firstName: string; lastName: string } };
+type Assignment = { assigned: boolean; revealed?: boolean; receiver?: { firstName: string; lastName: string; wishlist?: string | null } };
 
 let csrfToken = "";
 async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -39,6 +39,8 @@ function Entry({ onAuthenticated }: { onAuthenticated: () => void }) {
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null);
+  useEffect(() => { void request<EventStatus>("/api/event/status").then((status) => setRegistrationOpen(status.registrationOpen && !status.drawCompleted)).catch(() => setRegistrationOpen(null)); }, []);
   async function submit(event: FormEvent) {
     event.preventDefault(); setError(""); setBusy(true);
     try {
@@ -53,6 +55,7 @@ function Entry({ onAuthenticated }: { onAuthenticated: () => void }) {
       <p className="eyebrow light">A LITTLE HOLIDAY MAGIC</p>
       <h1>Good things<br />come in <em>secret</em><br />packages.</h1>
       <p className="story-copy">One name in the hat. One thoughtful gift. A little more magic around the table.</p>
+      <div className="budget-banner"><span>✦</span><div><b>€20 gift limit</b><small>Keep your Secret Santa gift to €20 maximum.</small></div></div>
       <div className="tree-art" aria-hidden="true"><span className="star">✦</span><i /><i /><i /><i /><b>✧</b><b>✦</b><b>✧</b><span className="tree-trunk" /></div>
       <div className="story-footer">MADE FOR THE MOMENTS THAT MATTER <span>✳</span></div>
     </section>
@@ -62,6 +65,7 @@ function Entry({ onAuthenticated }: { onAuthenticated: () => void }) {
         <p className="eyebrow">WELCOME TO THE EXCHANGE</p>
         <h2>{mode === "register" ? "First time here?" : "Welcome back!"}</h2>
         <p className="muted">{mode === "register" ? "Create your account to join this Secret Santa exchange." : "Log in with the name and password you used to join."}</p>
+        {mode === "register" && registrationOpen === false && <p className="alert" role="status">Registration is closed. You can still log in if you already joined.</p>}
         <div className="mode-switch mode-switch-prominent" role="group" aria-label="Choose an account action">
           <button type="button" aria-pressed={mode === "register"} className={mode === "register" ? "selected" : ""} onClick={() => { setMode("register"); setError(""); }}><span>NEW TO THE EXCHANGE?</span><strong>Create account</strong><small>Join the Christmas hat</small></button>
           <button type="button" aria-pressed={mode === "login"} className={mode === "login" ? "selected" : ""} onClick={() => { setMode("login"); setError(""); }}><span>ALREADY JOINED?</span><strong>Log in</strong><small>Return to your exchange</small></button>
@@ -71,10 +75,10 @@ function Entry({ onAuthenticated }: { onAuthenticated: () => void }) {
             <label>First name<input value={firstName} onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" maxLength={60} required /></label>
             <label>Last name<input value={lastName} onChange={(e) => setLastName(e.target.value)} autoComplete="family-name" maxLength={60} required /></label>
           </div>
-          <label>Password<div className="password-field"><input type={visible ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={mode === "register" ? 4 : 1} maxLength={128} required /><button type="button" onClick={() => setVisible(!visible)} aria-label={visible ? "Hide password" : "Show password"}>{visible ? "Hide" : "Show"}</button></div></label>
-          {mode === "register" && <p className="field-note">Use a temporary password, not one you use for your personal accounts. Minimum 4 characters.</p>}
+          <label>Password<div className="password-field"><input type={visible ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={mode === "register" ? 8 : 1} maxLength={128} required /><button type="button" onClick={() => setVisible(!visible)} aria-label={visible ? "Hide password" : "Show password"}>{visible ? "Hide" : "Show"}</button></div></label>
+          {mode === "register" && <p className="field-note">Use a temporary password you can remember. Minimum 8 characters; no email verification is needed.</p>}
           {error && <p className="alert" role="alert">{error}</p>}
-          <button className="button primary full" disabled={busy}>{busy ? "One moment…" : mode === "register" ? "Create account & join" : "Log in to the exchange"}<span>↗</span></button>
+          <button className="button primary full" disabled={busy || (mode === "register" && registrationOpen === false)}>{busy ? "One moment…" : mode === "register" ? "Create account & join" : "Log in to the exchange"}<span>↗</span></button>
         </form>
         <p className="privacy-note"><span>✧</span> Your assignment stays private, just for you.</p>
       </div>
@@ -90,11 +94,12 @@ function WaitingRoom({ status, names }: { status: EventStatus; names: string[] }
     ["69%", "74%"], ["36%", "7%"], ["36%", "83%"], ["47%", "13%"],
   ];
   return <section className="waiting-room">
-    <div className="section-label"><span className="live-dot" /> THE CHRISTMAS HAT IS OPEN</div>
+    <div className="section-label"><span className="live-dot" /> {status.registrationOpen ? "THE CHRISTMAS HAT IS OPEN" : "REGISTRATION IS CLOSED"}</div>
     <div className="wait-grid">
       <div className="wait-copy"><p className="eyebrow">A MOMENT OF ANTICIPATION</p><h1>The Christmas magic<br />is still <em>brewing!</em></h1>
-        <p className="lead">Your name is safely in the Christmas hat. Our Secret Santa draw hasn't happened yet. Stay tuned!</p>
+        <p className="lead">{status.registrationOpen ? "Your name is safely in the Christmas hat. Our Secret Santa draw hasn't happened yet. Stay tuned!" : "Your name is safely in the Christmas hat. The host has paused new accounts and will draw names when the group is ready."}</p>
         <div className="count-card"><div className="count-number">{String(status.participantCount).padStart(2, "0")}</div><div><b>names in the hat</b><span>The more, the merrier.</span></div><div className="count-star">✦</div></div>
+        <div className="wait-budget"><b>🎁 Gift limit: €20</b><span>Make it thoughtful, keep it under €20.</span></div>
       </div>
       <div className="hat-stage" aria-label="A festive Christmas hat holding participant names">
         <div className="orbit orbit-a"/><div className="orbit orbit-b"/><div className="hat-glow" />
@@ -125,7 +130,7 @@ function Reveal({ onReveal, assignment, busy, error }: { onReveal: () => void; a
       <button className="button primary reveal-button" onClick={onReveal} disabled={busy}>{busy ? "Unwrapping…" : "Open your gift"}<span>↗</span></button>
       <p className="whisper">Take a breath. This is the good part.</p>
     </> : <>
-      <div className="reveal-card"><p className="eyebrow">YOU'RE SECRET SANTA FOR</p><div className="receiver-name">{assignment?.receiver?.firstName}<br /><em>{assignment?.receiver?.lastName}</em></div><div className="reveal-rule"><span>✦</span></div><p className="mission">Your Secret Santa mission starts now!</p><p className="budget">€20 max.</p><p className="gift-note">Handmade and personally made gifts are highly encouraged. It's the thought that counts!</p></div>
+      <div className="reveal-card"><p className="eyebrow">YOU'RE SECRET SANTA FOR</p><div className="receiver-name">{assignment?.receiver?.firstName}<br /><em>{assignment?.receiver?.lastName}</em></div><div className="reveal-rule"><span>✦</span></div><p className="mission">Your Secret Santa mission starts now!</p><p className="budget">€20 max.</p><p className="gift-note">Handmade and personally made gifts are highly encouraged. It's the thought that counts!</p>{assignment?.receiver?.wishlist && <div className="recipient-wishlist"><p className="eyebrow">A FEW THINGS THEY LIKE</p><p>{assignment.receiver.wishlist}</p></div>}</div>
       <p className="privacy-note"><span>✧</span> This little secret is yours to keep.</p>
     </>}
   </section>;
@@ -137,11 +142,16 @@ function ParticipantApp({ onLogout }: { onLogout: () => void }) {
   const [assignment, setAssignment] = useState<Assignment | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [wishlist, setWishlist] = useState("");
+  const [wishlistSaved, setWishlistSaved] = useState(false);
+  const [wishlistError, setWishlistError] = useState("");
   const refresh = useCallback(async () => {
     const [nextStatus, publicNames, nextAssignment] = await Promise.all([
       request<EventStatus>("/api/event/status"), request<{ participants: string[] }>("/api/participants/public"), request<Assignment>("/api/assignments/me"),
     ]);
     setStatus(nextStatus); setNames(publicNames.participants); setAssignment(nextAssignment);
+    const ownWishlist = await request<{ wishlist: string }>("/api/wishlist/me");
+    setWishlist(ownWishlist.wishlist);
   }, []);
   useEffect(() => { void refresh().catch(() => setError("We couldn't load the exchange. Please refresh the page.")); }, [refresh]);
   async function reveal() {
@@ -150,7 +160,13 @@ function ParticipantApp({ onLogout }: { onLogout: () => void }) {
     catch (reason) { setError(reason instanceof Error ? reason.message : "Unable to open your gift."); }
     finally { setBusy(false); }
   }
+  async function saveWishlist(event: FormEvent) {
+    event.preventDefault(); setWishlistError(""); setWishlistSaved(false);
+    try { const result = await request<{ wishlist: string }>("/api/wishlist/me", "PUT", { wishlist }); setWishlist(result.wishlist); setWishlistSaved(true); await refresh(); }
+    catch (reason) { setWishlistError(reason instanceof Error ? reason.message : "Unable to save your wishlist."); }
+  }
   return <div className="app-shell"><Garland /><header className="topbar"><Brand /><div className="topbar-right"><span className="signed-in">✳ &nbsp;Here for the holiday magic</span><button className="text-button" onClick={onLogout}>Log out ↗</button></div></header>
+    <section className="wishlist-panel"><form onSubmit={saveWishlist}><div><p className="eyebrow">OPTIONAL, JUST FOR YOU</p><h2>Your wish list</h2><p className="muted">Share a few ideas if you like. Only your Secret Santa can see this, after the draw.</p></div><label className="wishlist-input"><span className="visually-hidden">Your optional wishlist</span><textarea value={wishlist} onChange={(event) => { setWishlist(event.target.value); setWishlistSaved(false); }} maxLength={1200} placeholder="A book you love, a favorite snack, cozy socks…" rows={3}/><small>{wishlist.length}/1200 characters</small></label><div className="wishlist-actions">{wishlistError && <p className="alert" role="alert">{wishlistError}</p>}{wishlistSaved && <p className="success" role="status">Your wish list is saved.</p>}<button className="button secondary" type="submit">Save wish list <span>↗</span></button></div></form></section>
     {!status ? <div className="loading">Gathering a little Christmas magic…</div> : status.drawCompleted ? <Reveal onReveal={reveal} assignment={assignment} busy={busy} error={error} /> : <WaitingRoom status={status} names={names} />}
     <footer className="page-footer"><span>JINGLE BINGLE <i>✦</i> THE GIFT OF GIVING</span><a href="/admin">HOST SIGN IN ↗</a></footer>
   </div>;
