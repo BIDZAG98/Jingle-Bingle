@@ -135,6 +135,55 @@ describe.sequential("Jingle Bingle API", () => {
     expect((await api("/api/admin/participants", "GET", undefined, [participantCookie])).status).toBe(401);
   });
 
+  it("lets the host delete participants and reset one participant password", async () => {
+    await addParticipant("managed", "Morgan", "Pine");
+    const oldSession = await sessionCookie("managed");
+    const hostLogin = await api("/api/admin/login", "POST", { username: "test-host", password: "test-host-password" });
+    const hostCookie = hostLogin.headers.get("set-cookie")?.split(";")[0] ?? "";
+
+    expect((await api("/api/admin/participants/managed", "DELETE", undefined, [hostCookie])).status).toBe(200);
+    expect((await runtime.DB.prepare("SELECT COUNT(*) AS count FROM participants").first<{ count: number }>())?.count).toBe(0);
+    expect((await runtime.DB.prepare("SELECT COUNT(*) AS count FROM participant_sessions").first<{ count: number }>())?.count).toBe(0);
+
+    await addParticipant("managed", "Morgan", "Pine");
+    const activeSession = await sessionCookie("managed");
+    const reset = await api("/api/admin/participants/managed/password", "PUT", { password: "new-secret-482" }, [hostCookie]);
+    expect(reset.status).toBe(200);
+    await expect((await api("/api/auth/me", "GET", undefined, [activeSession])).json()).resolves.toMatchObject({ authenticated: false });
+    expect((await api("/api/auth/login", "POST", { firstName: "Morgan", lastName: "Pine", password: "new-secret-482" })).status).toBe(200);
+    expect((await api("/api/admin/participants/managed/password", "PUT", { password: "short" }, [hostCookie])).status).toBe(400);
+
+    await runtime.DB.prepare("UPDATE event_settings SET draw_completed = 1, registration_open = 0, draw_completed_at = ? WHERE id = 1").bind(Date.now()).run();
+    expect((await api("/api/admin/participants/managed", "DELETE", undefined, [hostCookie])).status).toBe(409);
+    expect((await api("/api/admin/participants/managed", "DELETE")).status).toBe(401);
+    expect((await api("/api/auth/me", "GET", undefined, [oldSession])).status).toBe(200);
+  });
+
+  it("resets assignments while keeping participants, and resets all participant data", async () => {
+    await addParticipant("one", "Alex", "Pine"); await addParticipant("two", "Blair", "Frost");
+    await runtime.DB.prepare("UPDATE participants SET wishlist = 'tea' WHERE id = 'one'").run();
+    await runtime.DB.prepare("INSERT INTO assignments (giver_id, receiver_id, created_at) VALUES (?, ?, ?)").bind("one", "two", Date.now()).run();
+    await runtime.DB.prepare("UPDATE event_settings SET registration_open = 0, draw_completed = 1, draw_completed_at = ? WHERE id = 1").bind(Date.now()).run();
+    const hostLogin = await api("/api/admin/login", "POST", { username: "test-host", password: "test-host-password" });
+    const hostCookie = hostLogin.headers.get("set-cookie")?.split(";")[0] ?? "";
+
+    const drawReset = await api("/api/admin/reset-draw", "POST", {}, [hostCookie]);
+    expect(drawReset.status).toBe(200);
+    expect((await runtime.DB.prepare("SELECT COUNT(*) AS count FROM assignments").first<{ count: number }>())?.count).toBe(0);
+    expect((await runtime.DB.prepare("SELECT COUNT(*) AS count FROM participants").first<{ count: number }>())?.count).toBe(2);
+    expect((await runtime.DB.prepare("SELECT wishlist FROM participants WHERE id = 'one'").first<{ wishlist: string }>())?.wishlist).toBe("tea");
+    expect(await runtime.DB.prepare("SELECT registration_open, draw_completed, draw_completed_at FROM event_settings WHERE id = 1").first()).toEqual({ registration_open: 1, draw_completed: 0, draw_completed_at: null });
+
+    const eventReset = await api("/api/admin/reset-event", "POST", {}, [hostCookie]);
+    expect(eventReset.status).toBe(200);
+    for (const table of ["participants", "assignments", "participant_sessions", "auth_attempts"]) {
+      expect((await runtime.DB.prepare(`SELECT COUNT(*) AS count FROM ${table}`).first<{ count: number }>())?.count).toBe(0);
+    }
+    expect(await runtime.DB.prepare("SELECT registration_open, draw_completed FROM event_settings WHERE id = 1").first()).toEqual({ registration_open: 1, draw_completed: 0 });
+    expect((await api("/api/admin/dashboard", "GET", undefined, [hostCookie])).status).toBe(200);
+    expect((await api("/api/admin/reset-event", "POST", {})).status).toBe(401);
+  });
+
   it("limits wishlists to 1,200 characters", async () => {
     await addParticipant("wishlist-owner", "Will", "List");
     const participantCookie = await sessionCookie("wishlist-owner");

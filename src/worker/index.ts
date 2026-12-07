@@ -157,6 +157,7 @@ app.use("/api/*", async (c, next) => {
 const credentialsSchema = z.object({ firstName: z.string().min(1).max(80), lastName: z.string().min(1).max(80), password: z.string().min(8).max(128) });
 const loginSchema = z.object({ firstName: z.string().min(1).max(80), lastName: z.string().min(1).max(80), password: z.string().min(1).max(128) });
 const adminSchema = z.object({ username: z.string().min(1).max(120), password: z.string().min(1).max(256) });
+const participantPasswordSchema = z.object({ password: z.string().min(8).max(128) });
 const wishlistSchema = z.object({ wishlist: z.string().max(1200) });
 
 app.post("/api/auth/register", async (c) => {
@@ -298,6 +299,59 @@ app.get("/api/admin/dashboard", async (c) => {
     c.env.DB.prepare("SELECT COUNT(*) AS count FROM participants").first<{ count: number }>(),
   ]);
   return c.json({ registrationOpen: Boolean(event?.registration_open), drawCompleted: Boolean(event?.draw_completed), drawCompletedAt: event?.draw_completed_at ?? null, participantCount: count?.count ?? 0, participants: participants.results.map((p) => ({ id: p.id, firstName: p.first_name, lastName: p.last_name, registeredAt: p.created_at })) });
+});
+
+app.delete("/api/admin/participants/:id", async (c) => {
+  const participantId = c.req.param("id");
+  const participant = await c.env.DB.prepare("SELECT id FROM participants WHERE id = ?").bind(participantId).first();
+  if (!participant) return jsonError("Participant not found.", 404);
+  const event = await c.env.DB.prepare("SELECT draw_completed, draw_claim FROM event_settings WHERE id = 1").first<{ draw_completed: number; draw_claim: string | null }>();
+  if (event?.draw_completed || event?.draw_claim) return jsonError("Reset the draw before removing participants.", 409);
+  await c.env.DB.prepare("DELETE FROM participants WHERE id = ? AND EXISTS (SELECT 1 FROM event_settings WHERE id = 1 AND draw_completed = 0 AND draw_claim IS NULL)")
+    .bind(participantId).run();
+  const stillExists = await c.env.DB.prepare("SELECT id FROM participants WHERE id = ?").bind(participantId).first();
+  if (stillExists) return jsonError("The draw started at the same time. Refresh the dashboard and try again.", 409);
+  return c.json({ deleted: true });
+});
+
+app.put("/api/admin/participants/:id/password", async (c) => {
+  if (!c.env.AUTH_PEPPER) return jsonError("Account sign-in is not configured.", 500);
+  let body: z.infer<typeof participantPasswordSchema>;
+  try { body = participantPasswordSchema.parse(await c.req.json()); }
+  catch { return jsonError("Choose a password between 8 and 128 characters.", 400); }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await passwordHash(body.password, salt, c.env.AUTH_PEPPER);
+  const result = await c.env.DB.prepare("UPDATE participants SET password_hash = ?, password_salt = ? WHERE id = ?")
+    .bind(hash, toBase64(salt), c.req.param("id")).run();
+  if (result.meta.changes !== 1) return jsonError("Participant not found.", 404);
+  await c.env.DB.prepare("DELETE FROM participant_sessions WHERE participant_id = ?").bind(c.req.param("id")).run();
+  return c.json({ passwordReset: true, sessionsRevoked: true });
+});
+
+app.post("/api/admin/reset-draw", async (c) => {
+  const event = await c.env.DB.prepare("SELECT draw_claim FROM event_settings WHERE id = 1").first<{ draw_claim: string | null }>();
+  if (event?.draw_claim) return jsonError("A draw is in progress. Try again when it finishes.", 409);
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM assignments WHERE EXISTS (SELECT 1 FROM event_settings WHERE id = 1 AND draw_claim IS NULL)"),
+    c.env.DB.prepare("UPDATE event_settings SET registration_open = 1, draw_completed = 0, draw_completed_at = NULL, draw_claim = NULL, draw_claim_at = NULL WHERE id = 1 AND draw_claim IS NULL"),
+  ]);
+  const current = await c.env.DB.prepare("SELECT draw_claim FROM event_settings WHERE id = 1").first<{ draw_claim: string | null }>();
+  if (current?.draw_claim) return jsonError("A draw started at the same time. Refresh the dashboard and try again.", 409);
+  return c.json({ drawReset: true, participantsKept: true, registrationOpen: true });
+});
+
+app.post("/api/admin/reset-event", async (c) => {
+  const event = await c.env.DB.prepare("SELECT draw_claim FROM event_settings WHERE id = 1").first<{ draw_claim: string | null }>();
+  if (event?.draw_claim) return jsonError("A draw is in progress. Try again when it finishes.", 409);
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM assignments WHERE EXISTS (SELECT 1 FROM event_settings WHERE id = 1 AND draw_claim IS NULL)"),
+    c.env.DB.prepare("DELETE FROM participants WHERE EXISTS (SELECT 1 FROM event_settings WHERE id = 1 AND draw_claim IS NULL)"),
+    c.env.DB.prepare("DELETE FROM auth_attempts WHERE EXISTS (SELECT 1 FROM event_settings WHERE id = 1 AND draw_claim IS NULL)"),
+    c.env.DB.prepare("UPDATE event_settings SET registration_open = 1, draw_completed = 0, draw_completed_at = NULL, draw_claim = NULL, draw_claim_at = NULL WHERE id = 1 AND draw_claim IS NULL"),
+  ]);
+  const current = await c.env.DB.prepare("SELECT draw_claim FROM event_settings WHERE id = 1").first<{ draw_claim: string | null }>();
+  if (current?.draw_claim) return jsonError("A draw started at the same time. Refresh the dashboard and try again.", 409);
+  return c.json({ eventReset: true, participantsDeleted: true, registrationOpen: true });
 });
 
 app.post("/api/admin/registration/:action", async (c) => {

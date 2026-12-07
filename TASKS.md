@@ -43,3 +43,13 @@
 - [x] Typecheck and lint; build the client bundle, pass Wrangler's deployment dry run, and deploy the redesign.
 - [x] Verify the live HTML, styles, script, images, and event status API over HTTP.
 - [ ] Visually inspect desktop and mobile layouts in a browser; browser access is unavailable in this session.
+
+## Host management and interaction polish
+
+- [x] Add per-participant deletion with draw-state safeguards and confirmation.
+- [x] Add host-set participant password resets and revoke existing participant sessions.
+- [x] Add a draw reset that preserves accounts and wish lists, plus a full event reset that clears participant data and reopens registration.
+- [x] Add responsive host controls and restrained button, image-hover, and gift-reveal motion with reduced-motion support.
+- [x] Typecheck and lint; run host and participant management flows against isolated local Worker/D1; deploy and verify production assets and reset status.
+- [ ] Run Vitest; blocked by the local Rollup native module code-signing mismatch.
+- [ ] Visually inspect the host tools and animations in a browser; browser access is unavailable in this session.
